@@ -1,5 +1,7 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
+> **Cập nhật tiếp quản (2026-12-18):** trạng thái và diff ban đầu được kiểm tra trực tiếp; working tree sạch tại commit `5add968`. Trong lượt này, chạy lại `.\gradlew.bat clean test` tại `tutorhub-sessions/backend/` (**28 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESSFUL**) và `npm run build` tại `tutorhub-sessions/frontend/` (**thành công**). Các ví dụ API/MySQL chi tiết phía dưới là bằng chứng đã được ghi trong bản bàn giao trước, không phải các lệnh được chạy lại trong lượt tiếp quản này. Browser chưa được kiểm chứng.
+
 - **Mã đề:** 08
 - **Họ và tên:** Nguyễn Ngọc Thanh
 - **Lớp:** K24-CNTT3
@@ -35,7 +37,9 @@
 
 ### 3. Bằng chứng chạy thật – mục 4.1
 
-#### A. API chạy trực tiếp trên `http://localhost:8080` (không làm biến đổi dữ liệu mẫu)
+#### A. API đã chạy trực tiếp trước lượt tiếp quản
+
+Các request/response dưới đây được giữ từ bản bàn giao trước; chúng chưa được gọi lại trong lượt hiện tại.
 
 ```text
 GET http://localhost:8080/api/sessions
@@ -68,7 +72,9 @@ PATCH http://localhost:8080/api/sessions/19/confirm    => HTTP 409 | {"error":"C
 
 ### 4. Bằng chứng chạy thật – mục 4.2
 
-#### A. API chạy trực tiếp trên `http://localhost:8080` và qua Vite proxy `http://localhost:5173`
+#### A. API và Vite proxy đã chạy trước lượt tiếp quản
+
+Các request/response dưới đây được giữ từ bản bàn giao trước; chúng chưa được gọi lại trong lượt hiện tại.
 
 ```text
 POST http://localhost:5173/api/sessions/5/extend     Body: {"extraHours":1}   => HTTP 409 | {"error":"Student weekly hour limit exceeded"}
@@ -103,7 +109,9 @@ GET  http://localhost:8080/api/sessions/99999/extensions                        
 
 ### 5. Bằng chứng chạy thật – mục 4.3
 
-#### A. API chạy trực tiếp trên `http://localhost:8080`
+#### A. API đã chạy trực tiếp trước lượt tiếp quản
+
+Các request/response dưới đây được giữ từ bản bàn giao trước; chúng chưa được gọi lại trong lượt hiện tại.
 
 ```text
 GET http://localhost:8080/api/reports/sessions?from=2026-12-01&to=2026-12-31 => HTTP 200 | {"from":"2026-12-01","to":"2026-12-31","completedCount":6,"cancelledCount":3,"cancelRate":33,"revenue":2470000}
@@ -168,16 +176,19 @@ POST http://localhost:8080/api/sessions/10/complete    Body: {"pointsUsed":41}  
 
 ### 8. Git
 
-- **Commit history trước nhiệm vụ bàn giao (`git log --oneline --reverse`):**
+- **Commit history đã kiểm tra (`git log --oneline --reverse`):**
   - `7c17368 Hackathon` *(starter-kit ban đầu)*
   - `0840c16 4.1`
   - `64b15ec 4.2`
   - `5c9386d 4.3`
+  - `5add968 docs: complete AI workflow and project handover` (HEAD tại thời điểm tiếp quản; nhánh local ahead `origin/master` 1 commit).
 - **Phạm vi thay đổi và rà soát file ngoài phạm vi:**
-  - Trong commit `0840c16`, thư mục `.idea/*` và `application.properties` (chứa cấu hình local datasource) đã bị commit do thiếu `.gitignore` ở thư mục gốc `starter-kit/`.
-  - Đã khắc phục an toàn bằng cách bổ sung `.gitignore` ở gốc `starter-kit/` và chạy `git rm --cached -r .idea` (gỡ `.idea/*` khỏi Git tracking mà vẫn giữ nguyên file local, không rewrite lịch sử commit cũ). Riêng `application.properties` được giữ nguyên cấu hình đang chạy để không làm gãy kết nối MySQL khi `.env` vẫn giữ giá trị mẫu và không được phép sửa `.env`.
-- **Kiểm tra file không được commit (`git ls-files`):** xác nhận không track `.env`, `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`.
+  - Trong commit `0840c16`, `.idea/*` và `application.properties` đã bị commit; `.idea/*` sau đó được gỡ khỏi tracking trong commit tiến độ, giữ nguyên file local và không rewrite lịch sử.
+  - Trong lượt tiếp quản, phát hiện `application.properties` chứa credential literal. Đã thay bằng `${DB_USERNAME:root}` / `${DB_PASSWORD:}` để dùng process environment hoặc ignored `.env`; test chạy mới với credentials cũ được nạp riêng từ commit lịch sử trực tiếp vào process environment, không ghi vào file hay output.
+  - Credential cũ vẫn tồn tại trong history không thể rewrite theo yêu cầu; cần rotate trước khi publish/push. Không có push trong lượt này.
+- **Kiểm tra file không được commit (`git ls-files`):** xác nhận không track `.env`, `.idea/`, `*.iml`, `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`; các rule ignore được xác minh bằng `git check-ignore`.
 - **Commit tài liệu và bàn giao:** được commit riêng với thông điệp `docs: complete AI workflow and project handover` (không push lên remote).
+- **Kiểm tra lượt tiếp quản:** working tree ban đầu sạch; diff từ `7c17368` đến HEAD có 28 file, 2901 insertions và 67 deletions.
 
 ---
 
@@ -189,7 +200,7 @@ POST http://localhost:8080/api/sessions/10/complete    Body: {"pointsUsed":41}  
 npm run build
 ```
 
-- **Kết quả thực tế:**
+- **Kết quả thực tế trong lượt tiếp quản:**
 
 ```text
 > tutorhub-frontend@1.0.0 build
@@ -203,19 +214,40 @@ computing gzip size...
 dist/index.html                   0.42 kB │ gzip:  0.29 kB
 dist/assets/index-DKzYzw7E.css    2.81 kB │ gzip:  0.97 kB
 dist/assets/index-CB2swpaA.js   164.36 kB │ gzip: 51.71 kB
-✓ built in 956ms
+✓ built in 644ms
 ```
 
-- **Trạng thái build:** Thành công (exit code `0`).
+- **Trạng thái build:** Thành công (exit code `0`); 32 modules transformed.
 
 ---
 
 ### 10. Kết luận bàn giao
 
-- **Đã hoàn thành và kiểm chứng:**
-  - Backend build & integration test (`.\gradlew.bat clean test`): **28/28 tests PASS** (`0` fail, `0` error, `0` skip) trên MySQL `tutorhub_db`.
-  - Frontend production build (`npm run build`): **thành công** (exit code `0`).
-  - Tài liệu quy trình AI (`AGENTS.md`, `SPECIFICATION.md` có quyết định `actualHours` + Out of Scope, `IMPLEMENTATION_PLAN.md`), phân tích phản biện `sample-agent.diff` (mục 4.4) và bằng chứng API + MySQL trong `submission.md`.
-- **Chưa kiểm chứng / lưu ý tồn tại:**
-  - Thao tác trực tiếp trên trình duyệt Chrome (`http://localhost:5173`) `CHƯA KIỂM CHỨNG` qua browser automation do Chrome chưa bật remote debugging (`DevToolsActivePort` không tồn tại); tuy nhiên endpoint proxy `POST http://localhost:5173/api/sessions/5/extend` đã được kiểm chứng trực tiếp bằng `Invoke-WebRequest` trả `HTTP 409`.
-  - `tutorhub-sessions/backend/src/main/resources/application.properties` hiện vẫn giữ `spring.datasource.password=123456` từ commit trước do `.env` chưa cấu hình mật khẩu thật của MySQL local (`change_to_your_mysql_password`) và quy tắc nhiệm vụ không cho phép sửa `.env`.
+- **Đã hoàn thành và kiểm chứng trong lượt tiếp quản:**
+  - Backend `clean test`: **28 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESSFUL**.
+  - Frontend `npm run build`: **thành công**, Vite 5.4.21, 32 modules transformed, exit code `0`.
+  - Git history/status, exclusions, API client/controller route-method-body pairing, and sample critique were checked directly.
+  - `AGENTS.md`, `SPECIFICATION.md` (including `actualHours` and Out of Scope), `IMPLEMENTATION_PLAN.md`, `sample-agent.diff`, and prior submission evidence were retained and reviewed; older manual evidence is labeled as not repeated in this pass.
+- **Not verified in this pass:**
+  - Browser interactions and refresh persistence; no browser automation was used.
+  - Direct HTTP requests through `localhost:8080` or Vite proxy, and manual `SHOW TABLES`/`DESCRIBE`; the prior recorded examples remain historical evidence only.
+- **Configuration/security note:** tracked `application.properties` now reads `DB_USERNAME` and `DB_PASSWORD` from the process environment or ignored `.env`; configure valid local database credentials before launching the app. A prior commit in the existing history contained a literal datasource credential. History was not rewritten and nothing was pushed; rotate that credential before publishing/pushing this history.
+
+### 11. Checklist nghiệm thu lượt tiếp quản
+
+| Yêu cầu | Trạng thái | Bằng chứng / giới hạn |
+|---|---|---|
+| Giữ nguyên thay đổi và lịch sử của Agent trước | PASS | Working tree ban đầu sạch; không reset, amend, rebase hoặc push. |
+| `AGENTS.md` đủ quy ước dự án | PASS | Có overview, stack, structure, conventions backend/frontend/database/API, business rules, agent, testing và Git/security. |
+| `SPECIFICATION.md` đủ rule, actualHours, Out of Scope, ca biên | PASS | Đã đọc; nội dung đầy đủ, không cần thay đổi. |
+| `IMPLEMENTATION_PLAN.md` phản ánh Git và các giai đoạn | PASS | Nêu commit IDs và giới hạn bằng chứng; không khẳng định mọi bước đã được thực hiện tuần tự. |
+| 4.1–4.3 backend | PASS | 28 integration tests chạy mới, không fail/error/skip. |
+| Extension URL/method/body phía frontend khớp backend | PASS | Client dùng POST `/api/sessions/{id}/extend`, `session.id`, `{extraHours}`; integration tests xác nhận route backend. |
+| Frontend build | PASS | `npm run build`, Vite 5.4.21, 32 modules, exit code `0`. |
+| API trực tiếp và proxy trong lượt tiếp quản | NOT VERIFIED | Bằng chứng cũ được giữ nhưng ghi rõ chưa chạy lại. |
+| MySQL schema qua lệnh thủ công trong lượt tiếp quản | NOT VERIFIED | Không chạy `SHOW TABLES`/`DESCRIBE`; integration test chạy thành công. |
+| Browser interactions và refresh persistence | NOT VERIFIED | Không có browser automation trong lượt này. |
+| Phản biện mục 4.4 | PASS | `sample-agent.diff` tồn tại; nội dung phản biện có trong mục 7. |
+| Git exclusions và status ban đầu | PASS | `.env`, IDE files, and build outputs are not tracked; initial status was clean. |
+| Datasource credential handling | PARTIAL | Current config uses environment placeholders, but a prior local commit contains the old literal; rotate it before publishing and do not rewrite history under the task rules. |
+| Working tree cuối | PASS | Đã kiểm tra sau các commit cập nhật; clean. |

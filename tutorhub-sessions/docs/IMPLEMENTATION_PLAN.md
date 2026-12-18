@@ -1,12 +1,13 @@
 # Kế hoạch triển khai TutorHub (Implementation Plan)
 
+> Đây là kế hoạch và bản đối chiếu bàn giao được hoàn thiện sau khi tiếp quản repository, không khẳng định các bước chuẩn bị/QA đã được thực hiện tuần tự như dưới đây. Tiến độ có thể xác minh từ Git: `7c17368` (starter), `0840c16` (4.1), `64b15ec` (4.2), `5c9386d` (4.3), `5add968` (tài liệu bàn giao). Các bước bên dưới mô tả phạm vi triển khai và cách kiểm chứng; kết quả thực tế của lượt tiếp quản được ghi trong `submission.md`.
+
 ## 1. Project Preparation
 
-1. **Đọc đề bài & tài liệu khởi đầu:** Rà soát yêu cầu mục 4.1, 4.2, 4.3, 4.4 và 4.5.
-2. **Kiểm tra cấu trúc starter-kit:** Khảo sát cấu trúc `tutorhub-sessions/backend/`, `tutorhub-sessions/frontend/`, `database/init.sql`, `.env.example`, `.gitignore` và `sample-agent.diff`.
-3. **Đọc quy ước Agent & đặc tả:** Đối chiếu `AGENTS.md` và `tutorhub-sessions/docs/SPECIFICATION.md` (bao gồm quyết định nghiệp vụ `actualHours` và mục Out of Scope).
-4. **Kiểm tra môi trường:** Xác nhận MySQL `8.0` (`tutorhub_db`), Java `21` / Gradle `8.10.2` (toolchain Java 17), Node.js `v24.22.1`, npm `11.19.1` và cấu hình `TUTORHUB_TODAY=2026-12-23`.
-5. **Xác định phạm vi:** Phân rã công việc thành 5 giai đoạn tuần tự theo các commit và kiểm thử độc lập.
+| Mục tiêu | File/module | Công việc | Cách kiểm tra | Điều kiện hoàn thành |
+|---|---|---|---|---|
+| Xác định trạng thái được tiếp quản mà không làm mất công việc trước đó. | Git history/status, `.gitignore`, các file backend/frontend và docs. | Ghi nhận commit starter và các commit 4.1–4.3; kiểm tra staged/unstaged changes, tracked credentials/build outputs, và tài liệu/diff mẫu hiện có trước khi sửa. | `git status`, `git log --oneline --reverse`, `git diff`, `git ls-files`, đọc các tài liệu và cấu hình. | Phạm vi thay đổi, nguồn gốc file và phần chưa kiểm chứng được ghi rõ; không reset hoặc rewrite lịch sử. |
+| Nắm yêu cầu nghiệp vụ và môi trường chạy. | `AGENTS.md`, `docs/SPECIFICATION.md`, `.env.example`, `database/init.sql`, `backend/`, `frontend/`. | Đối chiếu API, rule, toolchain và cấu hình; giữ `TUTORHUB_TODAY=2026-12-23`. | Kiểm tra cấu hình và source; không đọc/ghi credential vào bằng chứng. | Có thể xác định đúng lệnh kiểm thử và các quyết định nghiệp vụ trước khi sửa. |
 
 ---
 
@@ -70,8 +71,8 @@
   - Gọi kiểm tra API trực tiếp các ca đọc và ca lỗi `400`/`404`/`409` trên `http://localhost:8080`.
   - Kiểm tra bảng `sessions`, `session_extensions` trong MySQL và rà soát giao diện trực tiếp trên trình duyệt (nếu môi trường hỗ trợ).
   - Đọc `sample-agent.diff`, phân loại các lỗi nghiệp vụ/kỹ thuật và ghi phân tích vào `submission.md`.
-- **Cách kiểm tra:** Đối chiếu từng đầu mục trong danh sách kiểm thử bắt buộc của 4.1, 4.2, 4.3, 4.4.
-- **Điều kiện hoàn thành:** Không có hồi quy, không có test fail, dữ liệu mẫu không bị hỏng.
+- **Cách kiểm tra:** Đối chiếu từng đầu mục trong danh sách kiểm thử bắt buộc của 4.1, 4.2, 4.3, 4.4; phân biệt test tự động, gọi API trực tiếp, kiểm tra MySQL và browser.
+- **Điều kiện hoàn thành:** Test/build có kết quả chạy mới; các kiểm tra thủ công chưa chạy được được ghi `CHƯA KIỂM CHỨNG`, không suy diễn thành PASS.
 
 ### Giai đoạn 5 – Handover & Git
 
@@ -81,6 +82,6 @@
   - Kiểm tra `git log --oneline --reverse`, `git diff --stat 7c17368 HEAD`, `git ls-files`.
   - Đảm bảo không track `.env`, `build/`, `.gradle/`, `node_modules/`, và loại `.idea/` khỏi Git tracking (giữ nguyên file local).
   - Hoàn thiện `submission.md` phân biệt rõ bằng chứng API trực tiếp, integration test, kiểm tra database, kiểm tra trình duyệt và phần chưa kiểm chứng.
-  - Tạo commit tài liệu `docs: complete AI workflow and project handover` (không push khi chưa được yêu cầu).
-- **Cách kiểm tra:** Chạy `git status`, `git log --oneline -5`, `git diff --stat`, `git ls-files`.
-- **Điều kiện hoàn thành:** Working tree sạch, tài liệu đầy đủ và trung thực 100%.
+  - Commit tài liệu thành commit riêng chỉ sau khi đối chiếu nội dung và bằng chứng; không push khi chưa được yêu cầu. Commit bàn giao đã có trong lịch sử là `5add968 docs: complete AI workflow and project handover`; các cập nhật tiếp theo cần ghi nhận bằng commit mới, không amend.
+- **Cách kiểm tra:** Chạy `git status`, `git log --oneline -5`, `git diff --stat`, `git diff --cached --stat`, `git ls-files` và `git check-ignore`.
+- **Điều kiện hoàn thành:** Working tree sạch sau khi các thay đổi đã được rà soát/commit hoặc phần còn lại được giải thích; không track `.env`, credentials hoặc build outputs.

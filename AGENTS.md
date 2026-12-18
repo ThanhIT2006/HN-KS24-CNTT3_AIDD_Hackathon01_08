@@ -50,26 +50,51 @@ Các công nghệ và phiên bản xác nhận trực tiếp từ repository và
 
 ---
 
-## 3. Coding Conventions
+## 3. Project Structure
 
-- **Đặt tên Java & Database:**
-  - Tên class, method, biến, bảng, cột sử dụng tiếng Anh có nghĩa (`PascalCase` cho class/enum, `camelCase` cho method/biến, `snake_case` cho bảng/cột MySQL).
-  - Các lớp đặt đúng tầng: `controller`, `service`, `repository`, `model`, `dto`, `exception`, `config`.
-- **API & DTO:**
-  - Endpoint REST dùng danh từ số nhiều: `/api/sessions`, `/api/students`, `/api/tutors`, `/api/reports/sessions`.
-  - Input DTO kiểm tra kiểu số nguyên chặt bằng `JsonNode` (`isIntegralNumber()` + `canConvertToInt()`) để không bị Jackson ép kiểu số thập phân (như `1.5`) thành số nguyên.
-  - Mọi lỗi trả về định dạng JSON thống nhất `{"error": "<mô tả lỗi>"}` thông qua `ApiException` và `GlobalExceptionHandler` (HTTP `400` dữ liệu sai, `404` không tìm thấy, `409` vi phạm trạng thái/nghiệp vụ; không để lỗi parse biến thành `500`).
-- **Repository & Service:**
-  - Toàn bộ kiểm tra nghiệp vụ và tính toán tiền/điểm nằm ở `SessionService`, không tin tưởng giá trị tính từ Frontend.
-  - Các thao tác ghi liên quan nhiều bảng hoặc chống ghi đè đồng thời (`extendSession`, `completeSession`) phải chạy trong `@Transactional` và khóa bản ghi bằng `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
-- **Frontend (React):**
-  - Chỉ hiển thị dữ liệu từ API và gửi request qua `src/api/sessionsApi.js`.
-  - Không tự sắp xếp lại danh sách buổi học nếu Backend đã sắp xếp chuẩn.
-  - Mọi thao tác gửi API phải có trạng thái loading và khóa nút để tránh nhấn lặp; lỗi API hiển thị rõ theo thông báo từ Backend.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/`: REST controllers, DTOs, exceptions, JPA models, repositories, and `SessionService`.
+- `tutorhub-sessions/backend/src/test/java/com/tutorhub/`: Spring Boot integration tests using MockMvc and the configured MySQL database.
+- `tutorhub-sessions/frontend/src/`: React SPA; `api/sessionsApi.js` owns HTTP requests, `App.jsx` owns page behavior, and `styles.css` owns shared styling.
+- `tutorhub-sessions/database/init.sql`: MySQL schema and sample data.
+- `tutorhub-sessions/docs/`: business specification and implementation/verification plan.
+- Repository root: `AGENTS.md`, `submission.md`, and `sample-agent.diff`.
 
----
+## 4. Coding Conventions
 
-## 4. Business Rules
+- Use meaningful English names: Java classes/enums in `PascalCase`, methods/variables in `camelCase`, and MySQL tables/columns in `snake_case`.
+- Keep Java classes in their existing layers: `controller`, `service`, `repository`, `model`, `dto`, `exception`, and `config`.
+- Prefer the existing service/repository methods and established DTO/error patterns over duplicate logic.
+- Keep changes within the requested scope; do not change API contracts or stable schema without an explicit requirement.
+
+## 5. Backend Conventions
+
+- `SessionService` owns business validation and all price, fee, point, and report calculations; never trust calculated values supplied by the frontend.
+- Keep multi-record writes transactional. `extendSession` and `completeSession` must lock the session and affected student with `PESSIMISTIC_WRITE`.
+- For integer JSON inputs where decimals or strings must be rejected, retain `JsonNode` validation using `isIntegralNumber()` and `canConvertToInt()`; do not rely on Jackson coercion into an integer field.
+- Convert expected business failures to `ApiException` with the appropriate HTTP status; do not hide unexpected failures behind success-shaped responses.
+
+## 6. Frontend Conventions
+
+- Render API data and route all HTTP calls through `frontend/src/api/sessionsApi.js`.
+- Preserve backend session ordering; do not independently sort the list in React.
+- Each mutating or report-fetch operation must expose loading state, prevent duplicate submissions, and show useful backend error text.
+- Keep current endpoint paths, methods, and JSON payload shapes aligned with the backend controllers.
+
+## 7. Database Conventions
+
+- Use MySQL and the existing JPA entity/repository model; keep `database/init.sql` aligned with persistent entity fields and constraints.
+- Store VND amounts and reward points as integers. `SessionExtension.createdAt` is a timestamp and extension history is ordered by `createdAt ASC, id ASC`.
+- Keep schema changes backward-compatible where possible; do not delete or rewrite sample data to make a test pass.
+- Credentials belong in the ignored `tutorhub-sessions/.env` or process environment, never in tracked configuration or commits.
+
+## 8. API Conventions
+
+- Keep REST resources under `/api/sessions`, `/api/students`, `/api/tutors`, and `/api/reports/sessions`.
+- Return validation, missing-resource, and business-state errors as JSON `{"error": "<message>"}` with HTTP `400`, `404`, and `409`, respectively.
+- Parse external dates strictly as `YYYY-MM-DD`; validate required query parameters in the service so malformed inputs do not become HTTP `500`.
+- Preserve established API methods and request/response shapes unless the task specifically changes the contract.
+
+## 9. Business Rules
 
 - **Quy ước nền:**
   - Ngày hệ thống `TODAY` cấu hình qua biến `TUTORHUB_TODAY` trong `.env` (mặc định `2026-12-23`, thứ Tư). Không dùng ngày đồng hồ hệ thống.
@@ -96,7 +121,7 @@ Các công nghệ và phiên bản xác nhận trực tiếp từ repository và
 
 ---
 
-## 5. AI Agent Rules
+## 10. AI Agent Rules
 
 Mọi AI Agent làm việc trên repository này phải tuân thủ:
 
@@ -111,7 +136,14 @@ Mọi AI Agent làm việc trên repository này phải tuân thủ:
 
 ---
 
-## 6. Security and Git Rules
+## 11. Testing Requirements
+
+- Backend changes require `.\gradlew.bat clean test` from `tutorhub-sessions/backend/`.
+- Frontend changes require `npm run build` from `tutorhub-sessions/frontend/`.
+- Add or update integration tests for new business behavior and edge cases; do not remove or weaken existing tests.
+- Report only commands and outcomes actually observed. Mark browser/API/database checks separately from automated test evidence.
+
+## 12. Git and Security Rules
 
 - Không thay đổi `TUTORHUB_TODAY=2026-12-23` trong `.env`.
 - Không commit `.env`, thông tin mật khẩu/token thật, `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`, `frontend/dist/`, hoặc file cấu hình IDE cá nhân (`.idea/`).
