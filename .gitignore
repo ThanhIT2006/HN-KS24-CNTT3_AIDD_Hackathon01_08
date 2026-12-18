@@ -1,0 +1,9 @@
+.idea/
+*.iml
+.env
+tutorhub-sessions/.env
+tutorhub-sessions/backend/build/
+tutorhub-sessions/backend/.gradle/
+tutorhub-sessions/frontend/node_modules/
+tutorhub-sessions/frontend/dist/
+*.log
