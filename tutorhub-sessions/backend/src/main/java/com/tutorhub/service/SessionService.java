@@ -18,6 +18,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SessionService {
@@ -65,6 +66,10 @@ public class SessionService {
   }
 
   public List<TutoringSession> listSessions(String statusFilter) {
+    return listSessions(statusFilter, null);
+  }
+
+  public List<TutoringSession> listSessions(String statusFilter, String rawStudentId) {
     SessionStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -74,12 +79,45 @@ public class SessionService {
       }
     }
 
-    List<TutoringSession> sessions = sessionRepository.findAllByOrderBySessionDateDescStartTimeDescIdDesc();
-    if (status != null) {
-      final SessionStatus targetStatus = status;
-      sessions = sessions.stream().filter(s -> s.getStatus() == targetStatus).toList();
+    Long studentId = null;
+    if (rawStudentId != null && !rawStudentId.isEmpty()) {
+      studentId = parsePositiveId(rawStudentId, "studentId");
     }
-    return sessions;
+
+    if (studentId != null && !studentRepository.existsById(studentId)) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Student not found");
+    }
+
+    return sessionRepository.findFilteredOrdered(studentId, status);
+  }
+
+  private Long parsePositiveId(String rawId, String fieldName) {
+    if (!rawId.matches("^\\d+$")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a positive integer");
+    }
+    try {
+      long parsed = Long.parseLong(rawId);
+      if (parsed <= 0) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a positive integer");
+      }
+      return parsed;
+    } catch (NumberFormatException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a positive integer");
+    }
+  }
+
+  @Transactional
+  public TutoringSession confirmSession(Long id) {
+    TutoringSession session = sessionRepository.findById(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Session not found"));
+    if (session.getStatus() != SessionStatus.PENDING) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only pending sessions can be confirmed");
+    }
+    if (session.getSessionDate().isBefore(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot confirm a session in the past");
+    }
+    session.setStatus(SessionStatus.CONFIRMED);
+    return sessionRepository.save(session);
   }
 
   /** Hours of the student's sessions (not CANCELLED) in the Monday-Sunday week of the given date. */

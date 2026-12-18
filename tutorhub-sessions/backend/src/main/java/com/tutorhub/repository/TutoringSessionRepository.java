@@ -5,9 +5,21 @@ import com.tutorhub.model.TutoringSession;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TutoringSessionRepository extends JpaRepository<TutoringSession, Long> {
-  List<TutoringSession> findAllByOrderBySessionDateDescStartTimeDescIdDesc();
+  @Query("""
+      SELECT s FROM TutoringSession s
+      JOIN FETCH s.tutor
+      JOIN FETCH s.student
+      WHERE (:studentId IS NULL OR s.student.id = :studentId)
+        AND (:status IS NULL OR s.status = :status)
+      ORDER BY s.sessionDate DESC, s.startTime ASC, s.id ASC
+      """)
+  List<TutoringSession> findFilteredOrdered(
+      @Param("studentId") Long studentId,
+      @Param("status") SessionStatus status);
 
   List<TutoringSession> findByTutorIdAndSessionDateAndStatusNot(Long tutorId, LocalDate sessionDate, SessionStatus status);
 
