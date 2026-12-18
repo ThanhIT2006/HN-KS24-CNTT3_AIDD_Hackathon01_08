@@ -99,3 +99,43 @@ th { background: #f1f5f9; }
   justify-content: flex-end;
   gap: 8px;
 }
+.modal-actions-spaced {
+  margin-top: 16px;
+}
+.modal-wide {
+  max-width: 680px;
+}
+.modal-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  padding: 10px;
+  background: #f8fafc;
+  border-radius: 6px;
+}
+.modal-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.sub-meta {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.warn-text {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.fee-breakdown ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+.actions-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

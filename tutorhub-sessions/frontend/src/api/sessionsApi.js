@@ -43,3 +43,17 @@ export async function confirmSession(sessionId) {
     })
   );
 }
+
+export async function extendSession(sessionId, extraHours) {
+  return parseResponse(
+    await fetch(`/api/sessions/${sessionId}/extend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ extraHours }),
+    })
+  );
+}
+
+export async function fetchSessionExtensions(sessionId) {
+  return parseResponse(await fetch(`/api/sessions/${sessionId}/extensions`));
+}

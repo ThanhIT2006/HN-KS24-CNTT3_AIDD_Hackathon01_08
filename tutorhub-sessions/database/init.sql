@@ -37,6 +37,17 @@ CREATE TABLE sessions (
   CONSTRAINT fk_sessions_student FOREIGN KEY (student_id) REFERENCES students(id)
 );
 
+CREATE TABLE session_extensions (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  session_id BIGINT NOT NULL,
+  old_end_time TIME NOT NULL,
+  new_end_time TIME NOT NULL,
+  extra_hours INT NOT NULL,
+  fee BIGINT NOT NULL,
+  created_at DATETIME NOT NULL,
+  CONSTRAINT fk_session_extensions_session FOREIGN KEY (session_id) REFERENCES sessions(id)
+);
+
 -- Default system date (TUTORHUB_TODAY): 2026-12-23
 
 INSERT INTO tutors (id, name, subject, hourly_rate) VALUES

@@ -1,18 +1,25 @@
 package com.tutorhub.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.tutorhub.dto.CreateSessionRequest;
+import com.tutorhub.dto.ExtendSessionRequest;
+import com.tutorhub.dto.ExtendSessionResponse;
 import com.tutorhub.exception.ApiException;
+import com.tutorhub.model.SessionExtension;
 import com.tutorhub.model.SessionStatus;
 import com.tutorhub.model.Student;
 import com.tutorhub.model.Tutor;
 import com.tutorhub.model.TutoringSession;
+import com.tutorhub.repository.SessionExtensionRepository;
 import com.tutorhub.repository.StudentRepository;
 import com.tutorhub.repository.TutorRepository;
 import com.tutorhub.repository.TutoringSessionRepository;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,21 +31,27 @@ import org.springframework.transaction.annotation.Transactional;
 public class SessionService {
   public static final LocalTime OPENING_TIME = LocalTime.of(8, 0);
   public static final LocalTime CLOSING_TIME = LocalTime.of(21, 0);
+  public static final LocalTime EVENING_SURCHARGE_START = LocalTime.of(18, 0);
+  public static final int EVENING_SURCHARGE_PERCENT = 150;
   public static final int MAX_BOOKED_HOURS = 3;
+  public static final int MAX_EXTENSIONS = 2;
 
   private final TutoringSessionRepository sessionRepository;
   private final TutorRepository tutorRepository;
   private final StudentRepository studentRepository;
+  private final SessionExtensionRepository sessionExtensionRepository;
   private final String configuredToday;
 
   public SessionService(
       TutoringSessionRepository sessionRepository,
       TutorRepository tutorRepository,
       StudentRepository studentRepository,
+      SessionExtensionRepository sessionExtensionRepository,
       @Value("${tutorhub.today:2026-12-23}") String configuredToday) {
     this.sessionRepository = sessionRepository;
     this.tutorRepository = tutorRepository;
     this.studentRepository = studentRepository;
+    this.sessionExtensionRepository = sessionExtensionRepository;
     this.configuredToday = configuredToday;
   }
 
@@ -118,6 +131,95 @@ public class SessionService {
     }
     session.setStatus(SessionStatus.CONFIRMED);
     return sessionRepository.save(session);
+  }
+
+  public List<SessionExtension> listSessionExtensions(Long id) {
+    if (!sessionRepository.existsById(id)) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Session not found");
+    }
+    return sessionExtensionRepository.findBySessionIdOrderByCreatedAtAscIdAsc(id);
+  }
+
+  @Transactional
+  public ExtendSessionResponse extendSession(Long id, ExtendSessionRequest request) {
+    int extraHours = parseExtraHours(request);
+
+    TutoringSession session = sessionRepository.findByIdForUpdate(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Session not found"));
+
+    if (session.getStatus() != SessionStatus.PENDING && session.getStatus() != SessionStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only pending or confirmed sessions can be extended");
+    }
+    if (session.getSessionDate().isBefore(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot extend a session in the past");
+    }
+    if (session.getExtensionCount() >= MAX_EXTENSIONS) {
+      throw new ApiException(HttpStatus.CONFLICT, "Session has reached the maximum of 2 extensions");
+    }
+
+    int currentEndHour = session.getStartTime().getHour() + session.getHours();
+    int newEndHour = currentEndHour + extraHours;
+    if (newEndHour > CLOSING_TIME.getHour()
+        || (newEndHour == CLOSING_TIME.getHour() && session.getStartTime().getMinute() > 0)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Extended session cannot end after 21:00");
+    }
+
+    Student student = studentRepository.findByIdForUpdate(session.getStudent().getId())
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Student not found"));
+    int currentWeeklyHours = bookedHoursInWeek(student.getId(), session.getSessionDate(), -1L);
+    if (currentWeeklyHours + extraHours > student.getWeeklyHourLimit()) {
+      throw new ApiException(HttpStatus.CONFLICT, "Student weekly hour limit exceeded");
+    }
+
+    LocalTime oldEndTime = session.getEndTime();
+    LocalTime newEndTime = oldEndTime.plusHours(extraHours);
+    long fee = calculateExtensionFee(oldEndTime, extraHours, session.getTutor().getHourlyRate());
+
+    session.setHours(session.getHours() + extraHours);
+    session.setExtensionCount(session.getExtensionCount() + 1);
+    session.setExtensionFee(Math.toIntExact(session.getExtensionFee() + fee));
+    TutoringSession savedSession = sessionRepository.save(session);
+
+    SessionExtension extension = new SessionExtension();
+    extension.setSession(savedSession);
+    extension.setOldEndTime(oldEndTime);
+    extension.setNewEndTime(newEndTime);
+    extension.setExtraHours(extraHours);
+    extension.setFee(fee);
+    extension.setCreatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+    sessionExtensionRepository.save(extension);
+
+    List<SessionExtension> history =
+        sessionExtensionRepository.findBySessionIdOrderByCreatedAtAscIdAsc(savedSession.getId());
+    return new ExtendSessionResponse(savedSession, fee, history);
+  }
+
+  private int parseExtraHours(ExtendSessionRequest request) {
+    if (request == null || request.getExtraHours() == null || request.getExtraHours().isNull()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours is required");
+    }
+    JsonNode node = request.getExtraHours();
+    if (!node.isIntegralNumber() || !node.canConvertToInt()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours must be integer 1 or 2");
+    }
+    int extraHours = node.asInt();
+    if (extraHours != 1 && extraHours != 2) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours must be 1 or 2");
+    }
+    return extraHours;
+  }
+
+  private long calculateExtensionFee(LocalTime oldEndTime, int extraHours, int hourlyRate) {
+    long totalFee = 0L;
+    for (int i = 0; i < extraHours; i++) {
+      LocalTime hourStart = oldEndTime.plusHours(i);
+      if (hourStart.isBefore(EVENING_SURCHARGE_START)) {
+        totalFee += hourlyRate;
+      } else {
+        totalFee += ((long) hourlyRate * EVENING_SURCHARGE_PERCENT) / 100L;
+      }
+    }
+    return totalFee;
   }
 
   /** Hours of the student's sessions (not CANCELLED) in the Monday-Sunday week of the given date. */

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import {
   confirmSession,
   createSession,
+  extendSession,
   fetchHealth,
+  fetchSessionExtensions,
   fetchSessions,
   fetchStudents,
   fetchTutors,
@@ -28,7 +30,46 @@ const STATUS_LABELS = {
   CANCELLED: "Đã huỷ",
 };
 
+const MAX_EXTENSIONS = 2;
+const CLOSING_HOUR = 21;
+const EVENING_SURCHARGE_HOUR = 18;
+
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} VND`;
+
+function formatDateTime(value) {
+  if (!value) return "";
+  return String(value).replace("T", " ");
+}
+
+function previewExtension(session, extraHours) {
+  const endHour = Number(String(session.endTime || "00:00").split(":")[0]);
+  const hourlyRate = Number(session.tutor?.hourlyRate || 0);
+  const newEndHour = endHour + extraHours;
+  const newEndTime = `${String(newEndHour).padStart(2, "0")}:00`;
+  const breakdown = [];
+  let totalFee = 0;
+
+  for (let i = 0; i < extraHours; i += 1) {
+    const startH = endHour + i;
+    const endH = startH + 1;
+    const isEvening = startH >= EVENING_SURCHARGE_HOUR;
+    const fee = isEvening ? Math.floor((hourlyRate * 150) / 100) : hourlyRate;
+    totalFee += fee;
+    breakdown.push({
+      slot: `${String(startH).padStart(2, "0")}:00–${String(endH).padStart(2, "0")}:00`,
+      rateLabel: isEvening ? "150%" : "100%",
+      fee,
+    });
+  }
+
+  return {
+    newEndTime,
+    exceedsClosingTime: newEndHour > CLOSING_HOUR,
+    newTotalHours: Number(session.hours || 0) + extraHours,
+    breakdown,
+    totalFee,
+  };
+}
 
 export default function App() {
   const [today, setToday] = useState("...");
@@ -40,6 +81,14 @@ export default function App() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const [pendingConfirmSession, setPendingConfirmSession] = useState(null);
+  const [extendTargetSession, setExtendTargetSession] = useState(null);
+  const [extendHours, setExtendHours] = useState(1);
+  const [extendingId, setExtendingId] = useState(null);
+  const [extendError, setExtendError] = useState("");
+  const [historyTargetSession, setHistoryTargetSession] = useState(null);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters, { preserveBanner = false } = {}) {
@@ -104,6 +153,15 @@ export default function App() {
     );
   }
 
+  function canExtendSession(session) {
+    return (
+      (session.status === "PENDING" || session.status === "CONFIRMED") &&
+      today !== "..." &&
+      session.sessionDate >= today &&
+      Number(session.extensionCount || 0) < MAX_EXTENSIONS
+    );
+  }
+
   async function handleConfirmSubmit() {
     if (!pendingConfirmSession || confirmingId !== null) return;
     const targetId = pendingConfirmSession.id;
@@ -124,7 +182,54 @@ export default function App() {
     }
   }
 
+  function openExtendModal(session) {
+    setExtendTargetSession(session);
+    setExtendHours(1);
+    setExtendError("");
+  }
+
+  async function handleExtendSubmit() {
+    if (!extendTargetSession || extendingId !== null) return;
+    const targetId = extendTargetSession.id;
+    setExtendingId(targetId);
+    setExtendError("");
+    try {
+      const data = await extendSession(targetId, extendHours);
+      setSessions((prev) =>
+        prev.map((item) => (item.id === data.session.id ? data.session : item))
+      );
+      setExtendTargetSession(null);
+      setBanner({
+        type: "ok",
+        text: `Đã thêm ${extendHours} giờ cho buổi #${data.session.id} (Phí thêm: ${money(data.fee)})`,
+      });
+      await refreshList(filters, { preserveBanner: true });
+    } catch (err) {
+      setExtendError(err.message);
+    } finally {
+      setExtendingId(null);
+    }
+  }
+
+  async function openHistoryModal(session) {
+    setHistoryTargetSession(session);
+    setHistoryItems([]);
+    setHistoryError("");
+    setHistoryLoading(true);
+    try {
+      const data = await fetchSessionExtensions(session.id);
+      setHistoryItems(data.extensions || []);
+    } catch (err) {
+      setHistoryError(err.message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
   const hasActiveFilters = Boolean(filters.status || filters.studentId);
+  const extendPreview = extendTargetSession
+    ? previewExtension(extendTargetSession, extendHours)
+    : null;
 
   return (
     <div>
@@ -225,23 +330,47 @@ export default function App() {
                   <td>{session.tutor?.name}</td>
                   <td>{session.student?.name}</td>
                   <td>{session.sessionDate}</td>
-                  <td>{session.startTime} – {session.endTime} ({session.hours} giờ)</td>
-                  <td>{money(session.status === "COMPLETED" ? session.paidAmount : session.price + session.extensionFee)}</td>
+                  <td>
+                    <div>{session.startTime} – {session.endTime} ({session.hours} giờ)</div>
+                    {session.extensionCount > 0 && (
+                      <div className="sub-meta">Đã thêm: {session.extensionCount}/{MAX_EXTENSIONS} lần</div>
+                    )}
+                  </td>
+                  <td>
+                    <div>{money(session.status === "COMPLETED" ? session.paidAmount : session.price + session.extensionFee)}</div>
+                    {session.extensionFee > 0 && (
+                      <div className="sub-meta">Gốc {money(session.price)} · Phí thêm {money(session.extensionFee)}</div>
+                    )}
+                  </td>
                   <td>{STATUS_LABELS[session.status] || session.status}</td>
                   <td>
-                    {canConfirmSession(session) ? (
+                    <div className="actions-cell">
+                      {canConfirmSession(session) && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingConfirmSession(session)}
+                          disabled={confirmingId !== null}
+                        >
+                          {confirmingId === session.id ? "Đang xác nhận..." : "Xác nhận"}
+                        </button>
+                      )}
+                      {canExtendSession(session) && (
+                        <button
+                          type="button"
+                          onClick={() => openExtendModal(session)}
+                          disabled={extendingId !== null}
+                        >
+                          Thêm giờ
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setPendingConfirmSession(session)}
-                        disabled={confirmingId !== null}
+                        className="secondary"
+                        onClick={() => openHistoryModal(session)}
                       >
-                        {confirmingId === session.id ? "Đang xác nhận..." : "Xác nhận"}
+                        Lịch sử thêm giờ
                       </button>
-                    ) : session.status === "PENDING" && today !== "..." && session.sessionDate < today ? (
-                      <span className="muted-text">Đã quá ngày</span>
-                    ) : (
-                      <span className="muted-text">—</span>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -279,6 +408,150 @@ export default function App() {
                 disabled={confirmingId !== null}
               >
                 {confirmingId === pendingConfirmSession.id ? "Đang xác nhận..." : "Xác nhận"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {extendTargetSession && extendPreview && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal modal-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="extend-dialog-title"
+          >
+            <h3 id="extend-dialog-title">Thêm giờ buổi học #{extendTargetSession.id}</h3>
+
+            {extendError && <div className="banner err">{extendError}</div>}
+
+            <div className="modal-details-grid">
+              <div><strong>Mã buổi học:</strong> #{extendTargetSession.id}</div>
+              <div><strong>Học viên:</strong> {extendTargetSession.student?.name}</div>
+              <div><strong>Gia sư:</strong> {extendTargetSession.tutor?.name}</div>
+              <div><strong>Ngày học:</strong> {extendTargetSession.sessionDate}</div>
+              <div><strong>Giờ bắt đầu:</strong> {extendTargetSession.startTime}</div>
+              <div><strong>Giờ kết thúc hiện tại:</strong> {extendTargetSession.endTime}</div>
+              <div><strong>Số giờ hiện tại:</strong> {extendTargetSession.hours} giờ</div>
+              <div><strong>Giá giờ gia sư:</strong> {money(extendTargetSession.tutor?.hourlyRate)}/giờ</div>
+              <div><strong>Số lần đã thêm giờ:</strong> {extendTargetSession.extensionCount}</div>
+              <div><strong>Số lần còn được thêm:</strong> {Math.max(0, MAX_EXTENSIONS - extendTargetSession.extensionCount)}</div>
+            </div>
+
+            <div className="modal-field">
+              <label htmlFor="extra-hours-select"><strong>Chọn số giờ thêm:</strong></label>
+              <select
+                id="extra-hours-select"
+                value={String(extendHours)}
+                onChange={(e) => {
+                  setExtendHours(Number(e.target.value));
+                  setExtendError("");
+                }}
+                disabled={extendingId !== null}
+              >
+                <option value="1">1 giờ</option>
+                <option value="2">2 giờ</option>
+              </select>
+            </div>
+
+            <div className="modal-meta">
+              <div><strong>Dự kiến sau khi thêm:</strong></div>
+              <div>
+                Giờ kết thúc mới: <strong>{extendPreview.newEndTime}</strong>
+                {extendPreview.exceedsClosingTime && (
+                  <span className="warn-text"> (Vượt quá giờ đóng cửa 21:00)</span>
+                )}
+              </div>
+              <div>Tổng số giờ sau khi thêm: <strong>{extendPreview.newTotalHours} giờ</strong></div>
+              <div className="fee-breakdown">
+                <div>Phí từng giờ:</div>
+                <ul>
+                  {extendPreview.breakdown.map((item) => (
+                    <li key={item.slot}>
+                      {item.slot} ({item.rateLabel}): {money(item.fee)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>Tổng phí thêm giờ dự kiến: <strong>{money(extendPreview.totalFee)}</strong></div>
+              <div className="sub-meta">Phí hiển thị mang tính tham khảo; Backend sẽ tính lại chính xác khi xác nhận.</div>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setExtendTargetSession(null)}
+                disabled={extendingId !== null}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleExtendSubmit}
+                disabled={extendingId !== null}
+              >
+                {extendingId === extendTargetSession.id ? "Đang xử lý..." : "Xác nhận thêm giờ"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {historyTargetSession && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal modal-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="history-dialog-title"
+          >
+            <h3 id="history-dialog-title">Lịch sử thêm giờ · Buổi #{historyTargetSession.id}</h3>
+            <div className="modal-meta">
+              {historyTargetSession.student?.name} · Gia sư: {historyTargetSession.tutor?.name} · {historyTargetSession.sessionDate}
+            </div>
+
+            {historyError && <div className="banner err">{historyError}</div>}
+
+            {historyLoading ? (
+              <div className="empty-state">Đang tải lịch sử thêm giờ...</div>
+            ) : !historyError && historyItems.length === 0 ? (
+              <div className="empty-state">Buổi học này chưa từng thêm giờ.</div>
+            ) : !historyError ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Lần</th>
+                    <th>Giờ kết thúc cũ</th>
+                    <th>Giờ kết thúc mới</th>
+                    <th>Số giờ thêm</th>
+                    <th>Phí</th>
+                    <th>Ngày thực hiện</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyItems.map((item, idx) => (
+                    <tr key={item.id}>
+                      <td>{idx + 1}</td>
+                      <td>{item.oldEndTime}</td>
+                      <td>{item.newEndTime}</td>
+                      <td>{item.extraHours}</td>
+                      <td>{money(item.fee)}</td>
+                      <td>{formatDateTime(item.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+
+            <div className="modal-actions modal-actions-spaced">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setHistoryTargetSession(null)}
+              >
+                Đóng
               </button>
             </div>
           </div>
