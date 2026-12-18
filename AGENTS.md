@@ -4,33 +4,15 @@ Tài liệu này quy định kiến trúc, công nghệ, chuẩn mã nguồn, qu
 
 ---
 
-## 1. Project Overview
+## 1. Tổng quan dự án
 
 - **Tên dự án:** TutorHub (`tutorhub-sessions`) – Hệ thống quản lý buổi học gia sư.
 - **Mục tiêu:** Quản lý đặt lịch buổi học, xác nhận buổi học, gia hạn thêm giờ có tính phí theo khung giờ, hoàn thành buổi học với thanh toán bằng điểm thưởng và thống kê báo cáo doanh thu / tỷ lệ hủy.
-- **Cấu trúc thư mục chính (từ gốc repository `starter-kit/`):**
-  - `tutorhub-sessions/backend/` – Backend REST API (Spring Boot + Spring Data JPA + MySQL), gồm:
-    - `src/main/java/com/tutorhub/config/` – Cấu hình CORS (`CorsConfig.java`).
-    - `src/main/java/com/tutorhub/controller/` – REST Controllers (`HealthController`, `SessionController`, `StudentController`, `TutorController`, `ReportController`).
-    - `src/main/java/com/tutorhub/dto/` – Request/Response DTOs và `ApiErrorResponse`.
-    - `src/main/java/com/tutorhub/exception/` – `ApiException` và `GlobalExceptionHandler`.
-    - `src/main/java/com/tutorhub/model/` – JPA Entities (`Tutor`, `Student`, `TutoringSession`, `SessionExtension`) và Enums (`Subject`, `SessionStatus`).
-    - `src/main/java/com/tutorhub/repository/` – Spring Data JPA Repositories.
-    - `src/main/java/com/tutorhub/service/` – Xử lý logic nghiệp vụ (`SessionService`).
-    - `src/main/resources/application.properties` – Cấu hình port `8080`, datasource, JPA `ddl-auto=update`, import `.env`.
-    - `src/test/java/com/tutorhub/` – Integration tests (`SessionApiIntegrationTest`, `SessionExtensionIntegrationTest`, `SessionCompletionAndReportIntegrationTest`).
-  - `tutorhub-sessions/frontend/` – Frontend SPA (React + Vite), proxy `/api` tới `http://localhost:8080` qua `vite.config.js`:
-    - `src/api/sessionsApi.js` – Tầng gọi HTTP API tập trung.
-    - `src/App.jsx` – Giao diện quản lý buổi học, bộ lọc, modal xác nhận/thêm giờ/lịch sử/hoàn thành và khu vực báo cáo.
-    - `src/styles.css` – Stylesheet chung.
-  - `tutorhub-sessions/database/init.sql` – Script khởi tạo schema và dữ liệu mẫu MySQL.
-  - `tutorhub-sessions/docs/` – Tài liệu đặc tả nghiệp vụ (`SPECIFICATION.md`) và kế hoạch triển khai (`IMPLEMENTATION_PLAN.md`).
-  - `submission.md` – Phiếu nộp bài và tổng hợp bằng chứng bàn giao.
-  - `sample-agent.diff` – Đoạn diff mẫu phục vụ phản biện mã agent (mục 4.4).
+- **Gốc repository:** `starter-kit/`; cấu trúc chi tiết được mô tả tại mục 3.
 
 ---
 
-## 2. Technology Stack
+## 2. Công nghệ sử dụng
 
 Các công nghệ và phiên bản xác nhận trực tiếp từ repository và môi trường chạy:
 
@@ -50,51 +32,58 @@ Các công nghệ và phiên bản xác nhận trực tiếp từ repository và
 
 ---
 
-## 3. Project Structure
+## 3. Cấu trúc dự án
 
-- `tutorhub-sessions/backend/src/main/java/com/tutorhub/`: REST controllers, DTOs, exceptions, JPA models, repositories, and `SessionService`.
-- `tutorhub-sessions/backend/src/test/java/com/tutorhub/`: Spring Boot integration tests using MockMvc and the configured MySQL database.
-- `tutorhub-sessions/frontend/src/`: React SPA; `api/sessionsApi.js` owns HTTP requests, `App.jsx` owns page behavior, and `styles.css` owns shared styling.
-- `tutorhub-sessions/database/init.sql`: MySQL schema and sample data.
-- `tutorhub-sessions/docs/`: business specification and implementation/verification plan.
-- Repository root: `AGENTS.md`, `submission.md`, and `sample-agent.diff`.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/config/`: cấu hình CORS.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/controller/`: REST controllers cho health, sessions, students, tutors và reports.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/dto/`: request/response DTOs và `ApiErrorResponse`.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/exception/`: `ApiException` và `GlobalExceptionHandler`.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/model/`: JPA entities `Tutor`, `Student`, `TutoringSession`, `SessionExtension` và enums.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/repository/`: Spring Data JPA repositories.
+- `tutorhub-sessions/backend/src/main/java/com/tutorhub/service/`: nghiệp vụ tập trung tại `SessionService`.
+- `tutorhub-sessions/backend/src/main/resources/`: cấu hình ứng dụng, port `8080`, datasource và JPA `ddl-auto=update`.
+- `tutorhub-sessions/backend/src/test/java/com/tutorhub/`: Spring Boot integration tests với MockMvc.
+- `tutorhub-sessions/frontend/src/`: React SPA; `api/sessionsApi.js` tập trung HTTP requests, `App.jsx` quản lý giao diện, `styles.css` định nghĩa kiểu hiển thị.
+- `tutorhub-sessions/database/init.sql`: schema và dữ liệu khởi tạo MySQL.
+- `tutorhub-sessions/docs/`: đặc tả nghiệp vụ và kế hoạch triển khai/kiểm chứng.
+- Thư mục gốc: `AGENTS.md`, `submission.md` và `sample-agent.diff`.
 
-## 4. Coding Conventions
+## 4. Quy ước mã nguồn
 
-- Use meaningful English names: Java classes/enums in `PascalCase`, methods/variables in `camelCase`, and MySQL tables/columns in `snake_case`.
-- Keep Java classes in their existing layers: `controller`, `service`, `repository`, `model`, `dto`, `exception`, and `config`.
-- Prefer the existing service/repository methods and established DTO/error patterns over duplicate logic.
-- Keep changes within the requested scope; do not change API contracts or stable schema without an explicit requirement.
+- Đặt tên có nghĩa bằng tiếng Anh: Java classes/enums dùng `PascalCase`, methods/variables dùng `camelCase`, MySQL tables/columns dùng `snake_case`.
+- Đặt Java classes đúng các tầng hiện có: `controller`, `service`, `repository`, `model`, `dto`, `exception`, `config`.
+- Ưu tiên tái sử dụng service, repository, DTO và định dạng lỗi hiện có; tránh nhân đôi logic.
+- Giữ thay đổi trong phạm vi yêu cầu; không đổi API contract hoặc schema ổn định nếu chưa được yêu cầu.
 
-## 5. Backend Conventions
+## 5. Quy ước Backend
 
-- `SessionService` owns business validation and all price, fee, point, and report calculations; never trust calculated values supplied by the frontend.
-- Keep multi-record writes transactional. `extendSession` and `completeSession` must lock the session and affected student with `PESSIMISTIC_WRITE`.
-- For integer JSON inputs where decimals or strings must be rejected, retain `JsonNode` validation using `isIntegralNumber()` and `canConvertToInt()`; do not rely on Jackson coercion into an integer field.
-- Convert expected business failures to `ApiException` with the appropriate HTTP status; do not hide unexpected failures behind success-shaped responses.
+- `SessionService` chịu trách nhiệm kiểm tra nghiệp vụ và tính giá, phí, điểm, báo cáo; không tin giá trị tính sẵn từ frontend.
+- Các thao tác ghi nhiều bản ghi phải có transaction. `extendSession` và `completeSession` khóa session cùng student liên quan bằng `PESSIMISTIC_WRITE`.
+- Với JSON integer cần từ chối số thập phân hoặc chuỗi, kiểm tra `JsonNode` bằng `isIntegralNumber()` và `canConvertToInt()`; không dựa vào Jackson coercion.
+- Chuyển lỗi nghiệp vụ dự kiến thành `ApiException` với HTTP status phù hợp; không che lỗi bất ngờ bằng response giống thành công.
 
-## 6. Frontend Conventions
+## 6. Quy ước Frontend
 
-- Render API data and route all HTTP calls through `frontend/src/api/sessionsApi.js`.
-- Preserve backend session ordering; do not independently sort the list in React.
-- Each mutating or report-fetch operation must expose loading state, prevent duplicate submissions, and show useful backend error text.
-- Keep current endpoint paths, methods, and JSON payload shapes aligned with the backend controllers.
+- Hiển thị dữ liệu từ API và thực hiện mọi HTTP call qua `frontend/src/api/sessionsApi.js`.
+- Giữ nguyên thứ tự sessions do backend trả về; không tự sắp xếp lại trong React.
+- Mỗi thao tác ghi hoặc tải báo cáo phải có loading state, chống gửi lặp và hiển thị thông báo lỗi phù hợp từ backend.
+- Giữ endpoint paths, HTTP methods và JSON payload đồng nhất với backend controllers.
 
-## 7. Database Conventions
+## 7. Quy ước Database
 
-- Use MySQL and the existing JPA entity/repository model; keep `database/init.sql` aligned with persistent entity fields and constraints.
-- Store VND amounts and reward points as integers. `SessionExtension.createdAt` is a timestamp and extension history is ordered by `createdAt ASC, id ASC`.
-- Keep schema changes backward-compatible where possible; do not delete or rewrite sample data to make a test pass.
-- Credentials belong in the ignored `tutorhub-sessions/.env` or process environment, never in tracked configuration or commits.
+- Dùng MySQL và mô hình JPA entity/repository hiện có; giữ `database/init.sql` đồng bộ với fields và constraints.
+- Lưu tiền VND và điểm thưởng bằng số nguyên. `SessionExtension.createdAt` là timestamp; lịch sử gia hạn sắp xếp `createdAt ASC, id ASC`.
+- Ưu tiên schema changes tương thích ngược; không xóa hoặc sửa dữ liệu mẫu chỉ để làm test thành công.
+- Chỉ lưu credentials trong `tutorhub-sessions/.env` đã ignore hoặc process environment; không ghi vào cấu hình được track hay commit.
 
-## 8. API Conventions
+## 8. Quy ước API
 
-- Keep REST resources under `/api/sessions`, `/api/students`, `/api/tutors`, and `/api/reports/sessions`.
-- Return validation, missing-resource, and business-state errors as JSON `{"error": "<message>"}` with HTTP `400`, `404`, and `409`, respectively.
-- Parse external dates strictly as `YYYY-MM-DD`; validate required query parameters in the service so malformed inputs do not become HTTP `500`.
-- Preserve established API methods and request/response shapes unless the task specifically changes the contract.
+- Đặt REST resources dưới `/api/sessions`, `/api/students`, `/api/tutors` và `/api/reports/sessions`.
+- Trả lỗi dữ liệu đầu vào, không tìm thấy tài nguyên và vi phạm nghiệp vụ lần lượt với HTTP `400`, `404`, `409` và JSON `{"error": "<message>"}`.
+- Parse ngày đầu vào theo đúng `YYYY-MM-DD`; kiểm tra query parameters bắt buộc ở service để tránh lỗi HTTP `500` do input sai.
+- Giữ nguyên API methods và request/response shapes nếu yêu cầu không nêu thay đổi contract.
 
-## 9. Business Rules
+## 9. Quy tắc nghiệp vụ
 
 - **Quy ước nền:**
   - Ngày hệ thống `TODAY` cấu hình qua biến `TUTORHUB_TODAY` trong `.env` (mặc định `2026-12-23`, thứ Tư). Không dùng ngày đồng hồ hệ thống.
@@ -121,7 +110,7 @@ Các công nghệ và phiên bản xác nhận trực tiếp từ repository và
 
 ---
 
-## 10. AI Agent Rules
+## 10. Quy tắc làm việc của Agent
 
 Mọi AI Agent làm việc trên repository này phải tuân thủ:
 
@@ -136,14 +125,14 @@ Mọi AI Agent làm việc trên repository này phải tuân thủ:
 
 ---
 
-## 11. Testing Requirements
+## 11. Yêu cầu kiểm thử
 
-- Backend changes require `.\gradlew.bat clean test` from `tutorhub-sessions/backend/`.
-- Frontend changes require `npm run build` from `tutorhub-sessions/frontend/`.
-- Add or update integration tests for new business behavior and edge cases; do not remove or weaken existing tests.
-- Report only commands and outcomes actually observed. Mark browser/API/database checks separately from automated test evidence.
+- Thay đổi Backend yêu cầu chạy `.\gradlew.bat clean test` tại `tutorhub-sessions/backend/`.
+- Thay đổi Frontend yêu cầu chạy `npm run build` tại `tutorhub-sessions/frontend/`.
+- Thêm hoặc cập nhật integration tests cho nghiệp vụ và trường hợp biên mới; không xóa hoặc làm yếu tests hiện có.
+- Chỉ báo cáo lệnh và kết quả đã quan sát; phân biệt kiểm tra browser/API/database với automated tests.
 
-## 12. Git and Security Rules
+## 12. Quy tắc Git và bảo mật
 
 - Không thay đổi `TUTORHUB_TODAY=2026-12-23` trong `.env`.
 - Không commit `.env`, thông tin mật khẩu/token thật, `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`, `frontend/dist/`, hoặc file cấu hình IDE cá nhân (`.idea/`).

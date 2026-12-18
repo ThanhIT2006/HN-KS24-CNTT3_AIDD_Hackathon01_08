@@ -1,17 +1,17 @@
-# Kế hoạch triển khai TutorHub (Implementation Plan)
+# Kế hoạch triển khai TutorHub
 
-> Đây là kế hoạch và bản đối chiếu bàn giao được hoàn thiện sau khi tiếp quản repository, không khẳng định các bước chuẩn bị/QA đã được thực hiện tuần tự như dưới đây. Tiến độ có thể xác minh từ Git: `7c17368` (starter), `0840c16` (4.1), `64b15ec` (4.2), `5c9386d` (4.3), `5add968` (tài liệu bàn giao). Các bước bên dưới mô tả phạm vi triển khai và cách kiểm chứng; kết quả thực tế của lượt tiếp quản được ghi trong `submission.md`.
+Kế hoạch này mô tả phạm vi, cách thực hiện và tiêu chí nghiệm thu của TutorHub. Trạng thái kiểm thử và các hạng mục chưa xác minh được tổng hợp trong `submission.md`.
 
-## 1. Project Preparation
+## 1. Chuẩn bị dự án
 
 | Mục tiêu | File/module | Công việc | Cách kiểm tra | Điều kiện hoàn thành |
 |---|---|---|---|---|
-| Xác định trạng thái được tiếp quản mà không làm mất công việc trước đó. | Git history/status, `.gitignore`, các file backend/frontend và docs. | Ghi nhận commit starter và các commit 4.1–4.3; kiểm tra staged/unstaged changes, tracked credentials/build outputs, và tài liệu/diff mẫu hiện có trước khi sửa. | `git status`, `git log --oneline --reverse`, `git diff`, `git ls-files`, đọc các tài liệu và cấu hình. | Phạm vi thay đổi, nguồn gốc file và phần chưa kiểm chứng được ghi rõ; không reset hoặc rewrite lịch sử. |
-| Nắm yêu cầu nghiệp vụ và môi trường chạy. | `AGENTS.md`, `docs/SPECIFICATION.md`, `.env.example`, `database/init.sql`, `backend/`, `frontend/`. | Đối chiếu API, rule, toolchain và cấu hình; giữ `TUTORHUB_TODAY=2026-12-23`. | Kiểm tra cấu hình và source; không đọc/ghi credential vào bằng chứng. | Có thể xác định đúng lệnh kiểm thử và các quyết định nghiệp vụ trước khi sửa. |
+| Chuẩn bị repository và xác định phạm vi. | Git, `.gitignore`, cấu hình, backend, frontend và tài liệu. | Kiểm tra trạng thái thay đổi, lịch sử, file được theo dõi, cấu hình môi trường và tài liệu hiện có; không đưa credentials hoặc build outputs vào Git. | `git status`, `git log`, `git diff`, `git ls-files`, `git check-ignore`. | Phạm vi thay đổi và giới hạn kiểm chứng được xác định; giữ nguyên dữ liệu và lịch sử không liên quan. |
+| Phân tích yêu cầu và môi trường. | `AGENTS.md`, `docs/SPECIFICATION.md`, `.env.example`, `database/init.sql`, backend và frontend. | Đối chiếu nghiệp vụ, API, schema, phiên bản công nghệ và cấu hình; giữ `TUTORHUB_TODAY=2026-12-23`. | Đọc tài liệu và source; kiểm tra cấu hình mà không ghi lộ credentials. | Các quy tắc và tiêu chí kiểm thử được thống nhất trước khi triển khai. |
 
 ---
 
-## 2. Implementation Steps
+## 2. Các giai đoạn triển khai
 
 ### Giai đoạn 1 – Mục 4.1: Thứ tự danh sách, lọc học viên và xác nhận buổi
 
@@ -74,14 +74,20 @@
 - **Cách kiểm tra:** Đối chiếu từng đầu mục trong danh sách kiểm thử bắt buộc của 4.1, 4.2, 4.3, 4.4; phân biệt test tự động, gọi API trực tiếp, kiểm tra MySQL và browser.
 - **Điều kiện hoàn thành:** Test/build có kết quả chạy mới; các kiểm tra thủ công chưa chạy được được ghi `CHƯA KIỂM CHỨNG`, không suy diễn thành PASS.
 
-### Giai đoạn 5 – Handover & Git
+### Giai đoạn 5 – Hoàn thiện và quản lý Git
 
-- **Mục tiêu:** Rà soát Git tracking, dọn phạm vi file cá nhân nếu an toàn, cập nhật đầy đủ `submission.md` với bằng chứng xác thực.
+- **Mục tiêu:** Rà soát Git tracking và cập nhật `submission.md` bằng bằng chứng xác thực.
 - **File / module liên quan:** `.gitignore`, `AGENTS.md`, `docs/SPECIFICATION.md`, `docs/IMPLEMENTATION_PLAN.md`, `submission.md`.
 - **Công việc thực hiện:**
   - Kiểm tra `git log --oneline --reverse`, `git diff --stat 7c17368 HEAD`, `git ls-files`.
   - Đảm bảo không track `.env`, `build/`, `.gradle/`, `node_modules/`, và loại `.idea/` khỏi Git tracking (giữ nguyên file local).
   - Hoàn thiện `submission.md` phân biệt rõ bằng chứng API trực tiếp, integration test, kiểm tra database, kiểm tra trình duyệt và phần chưa kiểm chứng.
-  - Commit tài liệu thành commit riêng chỉ sau khi đối chiếu nội dung và bằng chứng; không push khi chưa được yêu cầu. Commit bàn giao đã có trong lịch sử là `5add968 docs: complete AI workflow and project handover`; các cập nhật tiếp theo cần ghi nhận bằng commit mới, không amend.
+  - Tạo commit riêng cho thay đổi đã rà soát; không viết lại lịch sử và không push khi chưa được yêu cầu.
 - **Cách kiểm tra:** Chạy `git status`, `git log --oneline -5`, `git diff --stat`, `git diff --cached --stat`, `git ls-files` và `git check-ignore`.
 - **Điều kiện hoàn thành:** Working tree sạch sau khi các thay đổi đã được rà soát/commit hoặc phần còn lại được giải thích; không track `.env`, credentials hoặc build outputs.
+
+## 3. Trạng thái nghiệm thu
+
+- Các giai đoạn 4.1, 4.2 và 4.3 được triển khai trong source và có integration tests tương ứng.
+- Backend test suite gồm 28 test đã chạy thành công; frontend production build thành công.
+- Kiểm tra tương tác bằng browser, gọi API trực tiếp và kiểm tra schema MySQL thủ công cần được đánh dấu riêng; không suy ra các kết quả này từ build hoặc integration tests.

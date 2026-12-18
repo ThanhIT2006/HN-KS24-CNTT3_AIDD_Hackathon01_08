@@ -7,7 +7,7 @@
 - Các trạng thái hợp lệ của buổi học: `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`.
 - Khi đặt buổi mới (`POST /api/sessions`), thời lượng từ `1` đến `3` giờ; mỗi gia sư và mỗi học viên tối đa `1` buổi mỗi ngày (không tính buổi `CANCELLED`); hạn mức giờ tuần (`weeklyHourLimit`) tính theo tuần Thứ Hai – Chủ Nhật (không tính buổi `CANCELLED`).
 - Tất cả giá trị tiền tệ được tính và lưu bằng số nguyên VND; điểm thưởng là số nguyên (`1 điểm = 1.000 VND`).
-- Mọi thao tác thay đổi dữ liệu và kiểm tra nghiệp vụ đều xử lý trong transaction tại Backend; lỗi trả về chuẩn JSON `{"error": "..."}` với HTTP `400` (dữ liệu đầu vào sai), `404` (không tìm thấy tài nguyên) hoặc `409` (vi phạm trạng thái/nghiệp vụ).
+- Các thao tác ghi liên quan nhiều bản ghi phải thực hiện trong transaction tại Backend; lỗi trả về chuẩn JSON `{"error": "..."}` với HTTP `400` (dữ liệu đầu vào sai), `404` (không tìm thấy tài nguyên) hoặc `409` (vi phạm trạng thái/nghiệp vụ).
 
 ---
 
