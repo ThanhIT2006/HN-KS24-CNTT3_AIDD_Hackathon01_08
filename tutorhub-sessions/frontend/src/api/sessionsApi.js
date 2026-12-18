@@ -57,3 +57,25 @@ export async function extendSession(sessionId, extraHours) {
 export async function fetchSessionExtensions(sessionId) {
   return parseResponse(await fetch(`/api/sessions/${sessionId}/extensions`));
 }
+
+export async function completeSession(sessionId, { pointsUsed = 0, actualHours } = {}) {
+  const payload = { pointsUsed };
+  if (actualHours !== undefined && actualHours !== null && actualHours !== "") {
+    payload.actualHours = actualHours;
+  }
+  return parseResponse(
+    await fetch(`/api/sessions/${sessionId}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+  );
+}
+
+export async function fetchSessionReport({ from = "", to = "" } = {}) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  const query = params.toString();
+  return parseResponse(await fetch(`/api/reports/sessions${query ? `?${query}` : ""}`));
+}

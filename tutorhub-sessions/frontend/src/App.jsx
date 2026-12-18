@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import {
+  completeSession,
   confirmSession,
   createSession,
   extendSession,
   fetchHealth,
   fetchSessionExtensions,
+  fetchSessionReport,
   fetchSessions,
   fetchStudents,
   fetchTutors,
@@ -23,6 +25,11 @@ const INITIAL_FILTERS = {
   studentId: "",
 };
 
+const INITIAL_REPORT_FILTERS = {
+  from: "2026-12-01",
+  to: "2026-12-31",
+};
+
 const STATUS_LABELS = {
   PENDING: "Chờ xác nhận",
   CONFIRMED: "Đã xác nhận",
@@ -33,12 +40,23 @@ const STATUS_LABELS = {
 const MAX_EXTENSIONS = 2;
 const CLOSING_HOUR = 21;
 const EVENING_SURCHARGE_HOUR = 18;
+const POINT_VALUE_VND = 1000;
+const POINTS_EARNED_STEP_VND = 10000;
+const MAX_POINTS_USAGE_PERCENT = 30;
 
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} VND`;
+const moneySymbol = (value) => `${Number(value || 0).toLocaleString("vi-VN")} ₫`;
 
 function formatDateTime(value) {
   if (!value) return "";
   return String(value).replace("T", " ");
+}
+
+function parseInputNumberOrRaw(raw) {
+  const trimmed = String(raw ?? "").trim();
+  if (trimmed === "") return undefined;
+  const parsed = Number(trimmed);
+  return Number.isNaN(parsed) ? trimmed : parsed;
 }
 
 function previewExtension(session, extraHours) {
@@ -89,6 +107,15 @@ export default function App() {
   const [historyItems, setHistoryItems] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [completeTargetSession, setCompleteTargetSession] = useState(null);
+  const [pointsUsedInput, setPointsUsedInput] = useState("0");
+  const [actualHoursInput, setActualHoursInput] = useState("1");
+  const [completingId, setCompletingId] = useState(null);
+  const [completeError, setCompleteError] = useState("");
+  const [reportFilters, setReportFilters] = useState(INITIAL_REPORT_FILTERS);
+  const [report, setReport] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState("");
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters, { preserveBanner = false } = {}) {
@@ -107,8 +134,22 @@ export default function App() {
     }
   }
 
+  async function loadReport(nextRange = reportFilters) {
+    setReportLoading(true);
+    setReportError("");
+    try {
+      const data = await fetchSessionReport(nextRange);
+      setReport(data);
+    } catch (err) {
+      setReportError(err.message);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
   useEffect(() => {
     refreshList(INITIAL_FILTERS);
+    loadReport(INITIAL_REPORT_FILTERS);
     Promise.all([fetchTutors(), fetchStudents()])
       .then(([tutorsData, studentsData]) => {
         setTutors(tutorsData.tutors);
@@ -159,6 +200,14 @@ export default function App() {
       today !== "..." &&
       session.sessionDate >= today &&
       Number(session.extensionCount || 0) < MAX_EXTENSIONS
+    );
+  }
+
+  function canCompleteSession(session) {
+    return (
+      session.status === "CONFIRMED" &&
+      today !== "..." &&
+      session.sessionDate <= today
     );
   }
 
@@ -226,10 +275,104 @@ export default function App() {
     }
   }
 
+  function openCompleteModal(session) {
+    setCompleteTargetSession(session);
+    setPointsUsedInput("0");
+    setActualHoursInput(String(session.hours));
+    setCompleteError("");
+  }
+
+  async function handleCompleteSubmit() {
+    if (!completeTargetSession || completingId !== null) return;
+    const targetId = completeTargetSession.id;
+    setCompletingId(targetId);
+    setCompleteError("");
+    try {
+      const parsedPoints = parseInputNumberOrRaw(pointsUsedInput);
+      const parsedActualHours = parseInputNumberOrRaw(actualHoursInput);
+      const data = await completeSession(targetId, {
+        pointsUsed: parsedPoints === undefined ? 0 : parsedPoints,
+        actualHours: parsedActualHours,
+      });
+      setSessions((prev) =>
+        prev.map((item) => (item.id === data.session.id ? data.session : item))
+      );
+      if (data.student) {
+        setStudents((prev) =>
+          prev.map((st) => (st.id === data.student.id ? { ...st, points: data.student.points } : st))
+        );
+      }
+      setCompleteTargetSession(null);
+      setBanner({
+        type: "ok",
+        text: `Đã hoàn thành buổi #${data.session.id} · Thực trả: ${money(data.session.paidAmount)} · Dùng ${data.session.pointsUsed} điểm · Nhận +${data.session.pointsEarned} điểm (Số dư: ${data.student?.points ?? 0} điểm)`,
+      });
+      await Promise.all([
+        refreshList(filters, { preserveBanner: true }),
+        loadReport(reportFilters),
+      ]);
+    } catch (err) {
+      setCompleteError(err.message);
+    } finally {
+      setCompletingId(null);
+    }
+  }
+
+  function changeReportFilter(field, value) {
+    const next = { ...reportFilters, [field]: value };
+    setReportFilters(next);
+    loadReport(next);
+  }
+
+  function resetReportFilters() {
+    setReportFilters(INITIAL_REPORT_FILTERS);
+    loadReport(INITIAL_REPORT_FILTERS);
+  }
+
   const hasActiveFilters = Boolean(filters.status || filters.studentId);
   const extendPreview = extendTargetSession
     ? previewExtension(extendTargetSession, extendHours)
     : null;
+
+  let completePreview = null;
+  if (completeTargetSession) {
+    const totalAmount =
+      Number(completeTargetSession.price || 0) + Number(completeTargetSession.extensionFee || 0);
+    const matchedStudent = students.find((s) => s.id === completeTargetSession.student?.id);
+    const currentStudentPoints =
+      matchedStudent?.points ?? completeTargetSession.student?.points ?? 0;
+    const maxPointsByRule = Math.floor(
+      (totalAmount * MAX_POINTS_USAGE_PERCENT) / 100 / POINT_VALUE_VND
+    );
+    const rawPoints = pointsUsedInput.trim() === "" ? 0 : Number(pointsUsedInput);
+    const isPointsValidInt = Number.isInteger(rawPoints) && rawPoints >= 0;
+    const previewPointsUsed = isPointsValidInt ? rawPoints : 0;
+    const discountAmount = previewPointsUsed * POINT_VALUE_VND;
+    const previewPaidAmount = Math.max(0, totalAmount - discountAmount);
+    const previewPointsEarned = Math.floor(previewPaidAmount / POINTS_EARNED_STEP_VND);
+    const previewRemainingPoints =
+      currentStudentPoints - previewPointsUsed + previewPointsEarned;
+
+    const rawActual = actualHoursInput.trim() === "" ? Number(completeTargetSession.hours) : Number(actualHoursInput);
+    const isActualHoursValid =
+      Number.isInteger(rawActual) &&
+      rawActual >= 1 &&
+      rawActual <= Number(completeTargetSession.hours || 0);
+
+    completePreview = {
+      totalAmount,
+      currentStudentPoints,
+      maxPointsByRule,
+      isPointsValidInt,
+      previewPointsUsed,
+      discountAmount,
+      previewPaidAmount,
+      previewPointsEarned,
+      previewRemainingPoints,
+      isShortened: isActualHoursValid && rawActual < Number(completeTargetSession.hours || 0),
+      isActualHoursValid,
+    };
+  }
 
   return (
     <div>
@@ -250,7 +393,9 @@ export default function App() {
           </select>
           <select value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })}>
             {students.map((student) => (
-              <option key={student.id} value={student.id}>{student.name}</option>
+              <option key={student.id} value={student.id}>
+                {student.name} ({student.points} điểm)
+              </option>
             ))}
           </select>
           <span />
@@ -324,59 +469,156 @@ export default function App() {
                 <td colSpan={8} className="empty-state">Không có buổi học nào phù hợp.</td>
               </tr>
             ) : (
-              sessions.map((session) => (
-                <tr key={session.id}>
-                  <td>{session.id}</td>
-                  <td>{session.tutor?.name}</td>
-                  <td>{session.student?.name}</td>
-                  <td>{session.sessionDate}</td>
-                  <td>
-                    <div>{session.startTime} – {session.endTime} ({session.hours} giờ)</div>
-                    {session.extensionCount > 0 && (
-                      <div className="sub-meta">Đã thêm: {session.extensionCount}/{MAX_EXTENSIONS} lần</div>
-                    )}
-                  </td>
-                  <td>
-                    <div>{money(session.status === "COMPLETED" ? session.paidAmount : session.price + session.extensionFee)}</div>
-                    {session.extensionFee > 0 && (
-                      <div className="sub-meta">Gốc {money(session.price)} · Phí thêm {money(session.extensionFee)}</div>
-                    )}
-                  </td>
-                  <td>{STATUS_LABELS[session.status] || session.status}</td>
-                  <td>
-                    <div className="actions-cell">
-                      {canConfirmSession(session) && (
+              sessions.map((session) => {
+                const currentStudent = students.find((s) => s.id === session.student?.id);
+                const studentPoints = currentStudent?.points ?? session.student?.points ?? 0;
+                return (
+                  <tr key={session.id}>
+                    <td>{session.id}</td>
+                    <td>{session.tutor?.name}</td>
+                    <td>
+                      <div>{session.student?.name}</div>
+                      <div className="sub-meta">Điểm: {studentPoints}</div>
+                    </td>
+                    <td>{session.sessionDate}</td>
+                    <td>
+                      <div>{session.startTime} – {session.endTime} ({session.hours} giờ)</div>
+                      {session.extensionCount > 0 && (
+                        <div className="sub-meta">Đã thêm: {session.extensionCount}/{MAX_EXTENSIONS} lần</div>
+                      )}
+                      {session.actualHours != null && session.actualHours < session.hours && (
+                        <div className="sub-meta">Thực dạy: {session.actualHours}/{session.hours} giờ</div>
+                      )}
+                    </td>
+                    <td>
+                      <div>{money(session.status === "COMPLETED" ? session.paidAmount : session.price + session.extensionFee)}</div>
+                      {session.extensionFee > 0 && (
+                        <div className="sub-meta">Gốc {money(session.price)} · Phí thêm {money(session.extensionFee)}</div>
+                      )}
+                      {session.status === "COMPLETED" && (
+                        <div className="sub-meta">
+                          Dùng {session.pointsUsed} điểm · Nhận +{session.pointsEarned} điểm
+                        </div>
+                      )}
+                    </td>
+                    <td>{STATUS_LABELS[session.status] || session.status}</td>
+                    <td>
+                      <div className="actions-cell">
+                        {canConfirmSession(session) && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingConfirmSession(session)}
+                            disabled={confirmingId !== null}
+                          >
+                            {confirmingId === session.id ? "Đang xác nhận..." : "Xác nhận"}
+                          </button>
+                        )}
+                        {canExtendSession(session) && (
+                          <button
+                            type="button"
+                            onClick={() => openExtendModal(session)}
+                            disabled={extendingId !== null}
+                          >
+                            Thêm giờ
+                          </button>
+                        )}
+                        {canCompleteSession(session) && (
+                          <button
+                            type="button"
+                            onClick={() => openCompleteModal(session)}
+                            disabled={completingId !== null}
+                          >
+                            Hoàn thành
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setPendingConfirmSession(session)}
-                          disabled={confirmingId !== null}
+                          className="secondary"
+                          onClick={() => openHistoryModal(session)}
                         >
-                          {confirmingId === session.id ? "Đang xác nhận..." : "Xác nhận"}
+                          Lịch sử thêm giờ
                         </button>
-                      )}
-                      {canExtendSession(session) && (
-                        <button
-                          type="button"
-                          onClick={() => openExtendModal(session)}
-                          disabled={extendingId !== null}
-                        >
-                          Thêm giờ
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => openHistoryModal(session)}
-                      >
-                        Lịch sử thêm giờ
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="card">
+        <h3>Báo cáo buổi học</h3>
+        <form
+          className="filter-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadReport(reportFilters);
+          }}
+        >
+          <label>
+            Từ ngày{" "}
+            <input
+              type="date"
+              aria-label="Từ ngày"
+              value={reportFilters.from}
+              onChange={(e) => changeReportFilter("from", e.target.value)}
+            />
+          </label>
+          <label>
+            Đến ngày{" "}
+            <input
+              type="date"
+              aria-label="Đến ngày"
+              value={reportFilters.to}
+              onChange={(e) => changeReportFilter("to", e.target.value)}
+            />
+          </label>
+          <button type="submit" disabled={reportLoading}>
+            {reportLoading ? "Đang tải..." : "Xem báo cáo"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={resetReportFilters}
+            disabled={reportLoading}
+          >
+            Đặt lại
+          </button>
+        </form>
+
+        {reportError && <div className="banner err">{reportError}</div>}
+
+        {reportLoading && !report ? (
+          <div className="empty-state">Đang tải báo cáo...</div>
+        ) : report ? (
+          <>
+            <div className="report-grid">
+              <div className="stat-card">
+                <div className="stat-label">Số buổi hoàn thành</div>
+                <div className="stat-value">{report.completedCount}</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label">Số buổi hủy</div>
+                <div className="stat-value">{report.cancelledCount}</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label">Tỷ lệ hủy</div>
+                <div className="stat-value">{report.cancelRate}%</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label">Tổng doanh thu</div>
+                <div className="stat-value">{moneySymbol(report.revenue)}</div>
+              </div>
+            </div>
+            {report.completedCount === 0 && report.cancelledCount === 0 && (
+              <div className="empty-state">
+                Không có buổi hoàn thành hoặc buổi hủy nào trong khoảng ngày đã chọn.
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
 
       {pendingConfirmSession && (
@@ -493,6 +735,118 @@ export default function App() {
                 disabled={extendingId !== null}
               >
                 {extendingId === extendTargetSession.id ? "Đang xử lý..." : "Xác nhận thêm giờ"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {completeTargetSession && completePreview && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal modal-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="complete-dialog-title"
+          >
+            <h3 id="complete-dialog-title">Hoàn thành buổi học #{completeTargetSession.id}</h3>
+
+            {completeError && <div className="banner err">{completeError}</div>}
+
+            <div className="modal-details-grid">
+              <div><strong>Mã buổi học:</strong> #{completeTargetSession.id}</div>
+              <div><strong>Học viên:</strong> {completeTargetSession.student?.name}</div>
+              <div><strong>Gia sư:</strong> {completeTargetSession.tutor?.name}</div>
+              <div><strong>Ngày học:</strong> {completeTargetSession.sessionDate}</div>
+              <div><strong>Giờ bắt đầu:</strong> {completeTargetSession.startTime}</div>
+              <div><strong>Giờ kết thúc:</strong> {completeTargetSession.endTime}</div>
+              <div><strong>Tổng số giờ:</strong> {completeTargetSession.hours} giờ</div>
+              <div><strong>Giá buổi ban đầu:</strong> {money(completeTargetSession.price)}</div>
+              <div><strong>Phí thêm giờ:</strong> {money(completeTargetSession.extensionFee)}</div>
+              <div><strong>Tổng tiền:</strong> {money(completePreview.totalAmount)}</div>
+            </div>
+
+            <div className="modal-field-row">
+              <label htmlFor="actual-hours-input">
+                <strong>Số giờ thực tế đã dạy</strong> (tối đa {completeTargetSession.hours} giờ):
+              </label>
+              <input
+                id="actual-hours-input"
+                type="number"
+                min="1"
+                max={completeTargetSession.hours}
+                step="1"
+                value={actualHoursInput}
+                onChange={(e) => {
+                  setActualHoursInput(e.target.value);
+                  setCompleteError("");
+                }}
+                disabled={completingId !== null}
+              />
+            </div>
+            {completePreview.isShortened && (
+              <div className="sub-meta modal-note">
+                Buổi học bị rút ngắn — học phí và điểm thưởng vẫn tính theo giá trị buổi học đã đặt.
+              </div>
+            )}
+            {!completePreview.isActualHoursValid && (
+              <div className="warn-text modal-note">
+                Số giờ thực tế phải là số nguyên từ 1 đến {completeTargetSession.hours}.
+              </div>
+            )}
+
+            <div className="modal-field-row">
+              <label htmlFor="points-used-input">
+                <strong>Số điểm muốn sử dụng</strong> (Hiện có: {completePreview.currentStudentPoints} · Tối đa 30%: {completePreview.maxPointsByRule} điểm):
+              </label>
+              <input
+                id="points-used-input"
+                type="number"
+                min="0"
+                step="1"
+                value={pointsUsedInput}
+                onChange={(e) => {
+                  setPointsUsedInput(e.target.value);
+                  setCompleteError("");
+                }}
+                disabled={completingId !== null}
+              />
+            </div>
+            {!completePreview.isPointsValidInt && (
+              <div className="warn-text modal-note">
+                Số điểm sử dụng phải là số nguyên không âm.
+              </div>
+            )}
+
+            <div className="modal-meta">
+              <div><strong>Chi tiết thanh toán dự kiến:</strong></div>
+              <div className="modal-details-grid modal-details-compact">
+                <div>Tổng tiền: <strong>{money(completePreview.totalAmount)}</strong></div>
+                <div>Điểm hiện có: <strong>{completePreview.currentStudentPoints} điểm</strong></div>
+                <div>Điểm tối đa (30%): <strong>{completePreview.maxPointsByRule} điểm</strong></div>
+                <div>Số tiền được giảm: <strong>{money(completePreview.discountAmount)}</strong></div>
+                <div>Số tiền thực trả: <strong>{money(completePreview.previewPaidAmount)}</strong></div>
+                <div>Điểm thưởng dự kiến nhận: <strong>+{completePreview.previewPointsEarned} điểm</strong></div>
+                <div>Điểm còn lại sau hoàn thành: <strong>{completePreview.previewRemainingPoints} điểm</strong></div>
+              </div>
+              <div className="sub-meta">Số tiền và điểm hiển thị mang tính dự kiến; Backend sẽ tính lại chính thức khi lưu.</div>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setCompleteTargetSession(null)}
+                disabled={completingId !== null}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleCompleteSubmit}
+                disabled={completingId !== null}
+              >
+                {completingId === completeTargetSession.id ? "Đang hoàn thành..." : "Xác nhận hoàn thành"}
               </button>
             </div>
           </div>

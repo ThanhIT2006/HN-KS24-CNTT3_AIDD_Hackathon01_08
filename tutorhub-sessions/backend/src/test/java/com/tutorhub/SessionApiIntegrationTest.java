@@ -213,7 +213,7 @@ class SessionApiIntegrationTest {
     mockMvc.perform(post("/api/sessions")
             .contentType(MediaType.APPLICATION_JSON)
             .content("""
-                {"tutorId":2,"studentId":3,"sessionDate":"2026-12-30","startTime":"10:00","hours":2}
+                {"tutorId":2,"studentId":3,"sessionDate":"2027-01-05","startTime":"10:00","hours":2}
                 """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.session.status").value("PENDING"))

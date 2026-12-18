@@ -1,5 +1,7 @@
 package com.tutorhub.controller;
 
+import com.tutorhub.dto.CompleteSessionRequest;
+import com.tutorhub.dto.CompleteSessionResponse;
 import com.tutorhub.dto.CreateSessionRequest;
 import com.tutorhub.dto.ExtendSessionRequest;
 import com.tutorhub.dto.ExtendSessionResponse;
@@ -50,5 +52,12 @@ public class SessionController {
   @GetMapping("/{id}/extensions")
   public Map<String, List<SessionExtension>> listSessionExtensions(@PathVariable Long id) {
     return Map.of("extensions", sessionService.listSessionExtensions(id));
+  }
+
+  @PostMapping("/{id}/complete")
+  public CompleteSessionResponse completeSession(
+      @PathVariable Long id,
+      @RequestBody(required = false) CompleteSessionRequest request) {
+    return sessionService.completeSession(id, request);
   }
 }

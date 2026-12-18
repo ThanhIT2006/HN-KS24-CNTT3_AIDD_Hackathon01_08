@@ -33,4 +33,6 @@ public interface TutoringSessionRepository extends JpaRepository<TutoringSession
 
   List<TutoringSession> findByStudentIdAndSessionDateBetweenAndStatusNot(
       Long studentId, LocalDate from, LocalDate to, SessionStatus status);
+
+  List<TutoringSession> findBySessionDateBetween(LocalDate from, LocalDate to);
 }

@@ -139,3 +139,46 @@ th { background: #f1f5f9; }
   flex-wrap: wrap;
   gap: 6px;
 }
+.modal-details-compact {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+.modal-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.modal-field-row input {
+  width: 140px;
+}
+.modal-note {
+  margin-top: -4px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.stat-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px;
+}
+.stat-label {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f766e;
+}

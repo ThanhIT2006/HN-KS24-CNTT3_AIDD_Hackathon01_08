@@ -55,6 +55,9 @@ public class TutoringSession {
   @Column(name = "completed_date")
   private LocalDate completedDate;
 
+  @Column(name = "actual_hours")
+  private Integer actualHours;
+
   public Long getId() { return id; }
   public void setId(Long id) { this.id = id; }
 
@@ -100,4 +103,7 @@ public class TutoringSession {
 
   public LocalDate getCompletedDate() { return completedDate; }
   public void setCompletedDate(LocalDate completedDate) { this.completedDate = completedDate; }
+
+  public Integer getActualHours() { return actualHours; }
+  public void setActualHours(Integer actualHours) { this.actualHours = actualHours; }
 }

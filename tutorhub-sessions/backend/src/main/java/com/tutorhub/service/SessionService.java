@@ -1,9 +1,12 @@
 package com.tutorhub.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tutorhub.dto.CompleteSessionRequest;
+import com.tutorhub.dto.CompleteSessionResponse;
 import com.tutorhub.dto.CreateSessionRequest;
 import com.tutorhub.dto.ExtendSessionRequest;
 import com.tutorhub.dto.ExtendSessionResponse;
+import com.tutorhub.dto.SessionReportResponse;
 import com.tutorhub.exception.ApiException;
 import com.tutorhub.model.SessionExtension;
 import com.tutorhub.model.SessionStatus;
@@ -14,6 +17,8 @@ import com.tutorhub.repository.SessionExtensionRepository;
 import com.tutorhub.repository.StudentRepository;
 import com.tutorhub.repository.TutorRepository;
 import com.tutorhub.repository.TutoringSessionRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,6 +40,9 @@ public class SessionService {
   public static final int EVENING_SURCHARGE_PERCENT = 150;
   public static final int MAX_BOOKED_HOURS = 3;
   public static final int MAX_EXTENSIONS = 2;
+  public static final int POINT_VALUE_VND = 1000;
+  public static final int POINTS_EARNED_STEP_VND = 10000;
+  public static final int MAX_POINTS_USAGE_PERCENT = 30;
 
   private final TutoringSessionRepository sessionRepository;
   private final TutorRepository tutorRepository;
@@ -194,19 +202,134 @@ public class SessionService {
     return new ExtendSessionResponse(savedSession, fee, history);
   }
 
+  private int parseStrictInt(JsonNode node, String fieldName) {
+    if (!node.isIntegralNumber() || !node.canConvertToInt()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be an integer");
+    }
+    return node.asInt();
+  }
+
   private int parseExtraHours(ExtendSessionRequest request) {
     if (request == null || request.getExtraHours() == null || request.getExtraHours().isNull()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours is required");
     }
-    JsonNode node = request.getExtraHours();
-    if (!node.isIntegralNumber() || !node.canConvertToInt()) {
-      throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours must be integer 1 or 2");
-    }
-    int extraHours = node.asInt();
+    int extraHours = parseStrictInt(request.getExtraHours(), "extraHours");
     if (extraHours != 1 && extraHours != 2) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "extraHours must be 1 or 2");
     }
     return extraHours;
+  }
+
+  private int parseOptionalNonNegativeInt(JsonNode node, String fieldName) {
+    if (node == null || node.isNull()) {
+      return 0;
+    }
+    int value = parseStrictInt(node, fieldName);
+    if (value < 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " cannot be negative");
+    }
+    return value;
+  }
+
+  private Integer parseOptionalPositiveInt(JsonNode node, String fieldName) {
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    int value = parseStrictInt(node, fieldName);
+    if (value <= 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a positive integer");
+    }
+    return value;
+  }
+
+  @Transactional
+  public CompleteSessionResponse completeSession(Long id, CompleteSessionRequest request) {
+    int pointsUsed = parseOptionalNonNegativeInt(
+        request == null ? null : request.getPointsUsed(), "pointsUsed");
+    Integer requestedActualHours = parseOptionalPositiveInt(
+        request == null ? null : request.getActualHours(), "actualHours");
+
+    TutoringSession session = sessionRepository.findByIdForUpdate(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Session not found"));
+
+    if (requestedActualHours != null && requestedActualHours > session.getHours()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "actualHours cannot exceed session hours");
+    }
+    if (session.getStatus() != SessionStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only confirmed sessions can be completed");
+    }
+    LocalDate today = getToday();
+    if (session.getSessionDate().isAfter(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot complete a future session");
+    }
+
+    Student student = studentRepository.findByIdForUpdate(session.getStudent().getId())
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Student not found"));
+
+    long totalAmount = (long) session.getPrice() + (long) session.getExtensionFee();
+    int maxPointsAllowed = (int) ((totalAmount * MAX_POINTS_USAGE_PERCENT) / 100L / POINT_VALUE_VND);
+    if (pointsUsed > maxPointsAllowed) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          "pointsUsed exceeds maximum allowed 30% (" + maxPointsAllowed + " points)");
+    }
+    if (pointsUsed > student.getPoints()) {
+      throw new ApiException(HttpStatus.CONFLICT, "Insufficient student points");
+    }
+
+    long paidAmount = totalAmount - (long) pointsUsed * POINT_VALUE_VND;
+    int pointsEarned = (int) (paidAmount / POINTS_EARNED_STEP_VND);
+    int newStudentPoints = student.getPoints() - pointsUsed + pointsEarned;
+    int actualHours = requestedActualHours != null ? requestedActualHours : session.getHours();
+
+    student.setPoints(newStudentPoints);
+    Student savedStudent = studentRepository.save(student);
+
+    session.setStudent(savedStudent);
+    session.setStatus(SessionStatus.COMPLETED);
+    session.setActualHours(actualHours);
+    session.setPointsUsed(pointsUsed);
+    session.setPaidAmount(Math.toIntExact(paidAmount));
+    session.setPointsEarned(pointsEarned);
+    session.setCompletedDate(today);
+    TutoringSession savedSession = sessionRepository.save(session);
+
+    return new CompleteSessionResponse(savedSession, savedStudent);
+  }
+
+  public SessionReportResponse getSessionReport(String rawFrom, String rawTo) {
+    LocalDate fromDate = parseStrictDate(rawFrom, "from");
+    LocalDate toDate = parseStrictDate(rawTo, "to");
+    if (fromDate.isAfter(toDate)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "from date must not be after to date");
+    }
+
+    List<TutoringSession> sessions = sessionRepository.findBySessionDateBetween(fromDate, toDate);
+    long completedCount = sessions.stream()
+        .filter(s -> s.getStatus() == SessionStatus.COMPLETED)
+        .count();
+    long cancelledCount = sessions.stream()
+        .filter(s -> s.getStatus() == SessionStatus.CANCELLED)
+        .count();
+    long totalClosed = completedCount + cancelledCount;
+    int cancelRate = totalClosed == 0
+        ? 0
+        : BigDecimal.valueOf(cancelledCount)
+            .multiply(BigDecimal.valueOf(100))
+            .divide(BigDecimal.valueOf(totalClosed), 0, RoundingMode.HALF_UP)
+            .intValue();
+    long revenue = sessions.stream()
+        .filter(s -> s.getStatus() == SessionStatus.COMPLETED)
+        .mapToLong(TutoringSession::getPaidAmount)
+        .sum();
+
+    return new SessionReportResponse(
+        fromDate.toString(),
+        toDate.toString(),
+        completedCount,
+        cancelledCount,
+        cancelRate,
+        revenue);
   }
 
   private long calculateExtensionFee(LocalTime oldEndTime, int extraHours, int hourlyRate) {

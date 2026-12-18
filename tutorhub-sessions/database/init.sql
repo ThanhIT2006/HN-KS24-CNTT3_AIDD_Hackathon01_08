@@ -33,6 +33,7 @@ CREATE TABLE sessions (
   paid_amount INT NOT NULL DEFAULT 0,
   points_earned INT NOT NULL DEFAULT 0,
   completed_date DATE NULL,
+  actual_hours INT NULL,
   CONSTRAINT fk_sessions_tutor FOREIGN KEY (tutor_id) REFERENCES tutors(id),
   CONSTRAINT fk_sessions_student FOREIGN KEY (student_id) REFERENCES students(id)
 );
